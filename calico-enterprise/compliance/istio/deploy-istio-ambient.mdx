@@ -18,7 +18,6 @@ Tech preview features are subject to significant changes before they become GA.
 
 * [Application layer network policies](../../network-policy/application-layer-policies/alp.mdx) are not compatible with the Istio service mesh.
 * Istio Ambient Mode does not work together with [workload-based web application firewalls](../../threat/web-application-firewall.mdx).
-* The service mesh is not supported for use on clusters that are also part of a [cluster mesh](../../multicluster/index.mdx).
 * Destination ports are preserved only when Istio is deployed without Waypoint.
   If you deploy Waypoint, all traffic through Waypoint will show port 15008 as its destination port.
 * Connect-time load balancing is not compatible with Istio Ambient Mode.
@@ -101,6 +100,65 @@ If you want to secure $[prodname] components, see [Secure Calico component commu
    Replace the following:
    * `<pod>`: The name of the pod you want to include in the mesh.
    * `<namespace>`: The namespace your pod is in.
+
+## Extend the service mesh across a cluster mesh
+
+If your clusters are connected in a [cluster mesh](../../multicluster/federation/overview.mdx), you can join their Istio service meshes, so that workloads reach services in the other clusters over mTLS.
+
+Before you start, check the following:
+
+* Every cluster in the cluster mesh has the `Istio` custom resource, and all of them use the same trust domain.
+  If a cluster doesn't have it yet, create it as described in [Install Istio in ambient mode on your cluster](#install-istio-in-ambient-mode-on-your-cluster).
+* Pod IPs are routable between the clusters.
+  Traffic goes directly from pod to pod, without an east-west gateway.
+* Every cluster has the current cluster mesh access rules.
+  If you set up the cluster mesh on an earlier release, apply `federation-rem-rbac-kdd.yaml` again in each cluster, as described in [Creating the cluster mesh](../../multicluster/federation/kubeconfig.mdx).
+
+A federated Service doesn't bring traffic into the service mesh.
+To share a service across clusters, label the Service as described in the following steps.
+
+1. In each cluster, trust the Istio root certificate of every other cluster by setting `istioTrustAnchors` on its RemoteClusterConfiguration:
+
+   ```bash
+   kubectl patch remoteclusterconfiguration <remote-cluster-configuration> --type=merge \
+       -p '{"spec":{"syncOptions":{"istioTrustAnchors":"Enabled"}}}'
+   ```
+
+   Replace `<remote-cluster-configuration>` with the name of the RemoteClusterConfiguration for the other cluster.
+
+   The default is `Disabled`, and without trust in both directions, connections between the clusters fail.
+
+   :::caution
+
+   A cluster whose root certificate you trust can issue certificates for any workload identity in your service mesh.
+   Enable this setting only for clusters that you control.
+
+   :::
+
+1. In every cluster that runs or uses a shared service, label its Service, with the same name and namespace in each cluster:
+
+   ```bash
+   kubectl label service <service> --namespace=<namespace> istio.io/global=true
+   ```
+
+   Replace the following:
+   * `<service>`: The name of the Service to share.
+   * `<namespace>`: The namespace of the Service.
+
+   Without the label, a Service is reachable only from its own cluster.
+
+1. Check that each cluster has discovered the other clusters:
+
+   ```bash
+   kubectl get secrets -n calico-system -l istio/multiCluster=true
+   ```
+
+   The output lists one `istio-remote-secret` Secret for each other cluster.
+   If one is missing, check the `istio` TigeraStatus for a message that names the cluster:
+
+   ```bash
+   kubectl get tigerastatus istio -o yaml
+   ```
 
 ## Removing Istio
 
