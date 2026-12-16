@@ -114,9 +114,6 @@ Before you start, check the following:
 * Every cluster has the current cluster mesh access rules.
   If you set up the cluster mesh on an earlier release, apply `federation-rem-rbac-kdd.yaml` again in each cluster, as described in [Creating the cluster mesh](../../multicluster/federation/kubeconfig.mdx).
 
-A federated Service doesn't bring traffic into the service mesh.
-To share a service across clusters, label the Service as described in the following steps.
-
 1. In each cluster, trust the Istio root certificate of every other cluster by setting `istioTrustAnchors` on its RemoteClusterConfiguration:
 
    ```bash
@@ -146,6 +143,10 @@ To share a service across clusters, label the Service as described in the follow
    * `<namespace>`: The namespace of the Service.
 
    Without the label, a Service is reachable only from its own cluster.
+
+   The same rule applies to a [federated Service](../../multicluster/federation/services-controller.mdx).
+   Create it with the same name, namespace, and `federation.tigera.io/serviceSelector` annotation in every cluster that has backends for it, and label each copy.
+   A federated Service that exists in only one cluster still lists the backends of the other clusters in its endpoints, but workloads in the service mesh reach only the backends in their own cluster.
 
 1. Check that each cluster has discovered the other clusters:
 
